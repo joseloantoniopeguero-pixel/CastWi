@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CastWi" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">#FF7900</item>
+        <item name="colorPrimaryVariant">#CC6100</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#FF7900</item>
+        <item name="android:statusBarColor">#111111</item>
+        <item name="android:navigationBarColor">#111111</item>
+        <item name="android:windowBackground">#111111</item>
+    </style>
+</resources>
