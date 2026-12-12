@@ -34,6 +34,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.mediarouter.app.MediaRouteButton
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
@@ -99,6 +101,13 @@ class MainActivity : AppCompatActivity() {
         duracion = findViewById(R.id.duracion)
         playPausa = findViewById(R.id.playPausa)
         pantallaCompleta = findViewById(R.id.pantallaCompleta)
+
+        // Android 15 dibuja la app debajo de las barras del sistema: se deja su espacio (y el del teclado).
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.contenido)) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         try {
             castContext = CastContext.getSharedInstance(this)
