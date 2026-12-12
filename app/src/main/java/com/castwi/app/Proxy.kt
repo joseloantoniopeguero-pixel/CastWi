@@ -158,8 +158,24 @@ object Puente {
         val tipo = con.contentType
         if (codigo >= 400) { responderError(out, codigo, "La web respondió $codigo"); con.disconnect(); return }
 
-        if (esPlaylist(destino, tipo)) {
-            val texto = con.inputStream.bufferedReader().readText()
+        // Algunas webs entregan la lista HLS como "texto" o con otra extensión: se reconoce por su contenido.
+        val entrada = BufferedInputStream(con.inputStream, 64 * 1024)
+        var pareceLista = false
+        if (codigo == 200) {
+            entrada.mark(16)
+            val cabeza = ByteArray(7)
+            var leidos = 0
+            while (leidos < 7) {
+                val n = entrada.read(cabeza, leidos, 7 - leidos)
+                if (n <= 0) break
+                leidos += n
+            }
+            pareceLista = leidos == 7 && String(cabeza) == "#EXTM3U"
+            entrada.reset()
+        }
+
+        if (esPlaylist(destino, tipo) || pareceLista) {
+            val texto = entrada.bufferedReader().readText()
             val base = con.url // URL final tras redirecciones
             val cuerpo = reescribirPlaylist(texto, base, referer).toByteArray()
             val h = StringBuilder("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: ${cuerpo.size}\r\nCache-Control: no-cache\r\nConnection: close\r\n")
@@ -177,7 +193,7 @@ object Puente {
         cors(h); h.append("\r\n")
         out.write(h.toString().toByteArray())
         if (!soloCabeceras) {
-            con.inputStream.use { it.copyTo(out, 64 * 1024) }
+            entrada.use { it.copyTo(out, 64 * 1024) }
         }
         out.flush()
         con.disconnect()

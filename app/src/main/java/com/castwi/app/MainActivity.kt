@@ -45,7 +45,10 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
 class MainActivity : AppCompatActivity() {
@@ -177,11 +180,12 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = true
             displayZoomControls = false
             setSupportMultipleWindows(true)
-            javaScriptCanOpenWindowsAutomatically = false
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             mediaPlaybackRequiresUserGesture = true
         }
         Puente.userAgent = web.settings.userAgentString
+        instalarDetectorProfundo()
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
@@ -236,8 +240,19 @@ class MainActivity : AppCompatActivity() {
                 tituloActual = title ?: ""
             }
 
-            // Bloquea ventanas emergentes
-            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean = false
+            // Ventanas emergentes: se "absorben" en una vista invisible que no carga nada.
+            // El reproductor cree que la ventana se abrió (muchos no arrancan si no) y tú no ves publicidad.
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean {
+                val fantasma = WebView(this@MainActivity)
+                fantasma.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = true
+                }
+                val transporte = resultMsg.obj as? WebView.WebViewTransport ?: return false
+                transporte.webView = fantasma
+                resultMsg.sendToTarget()
+                handler.postDelayed({ try { fantasma.destroy() } catch (_: Exception) {} }, 8000)
+                return true
+            }
 
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 vistaCompleta = view
@@ -248,6 +263,29 @@ class MainActivity : AppCompatActivity() {
 
             override fun onHideCustomView() = salirPantallaCompleta()
         }
+    }
+
+    /** Detector profundo: mira dentro de la página y de todos sus reproductores incrustados. */
+    private fun instalarDetectorProfundo() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) return
+        try {
+            WebViewCompat.addWebMessageListener(web, "CastWiBridge", setOf("*")) { _, mensaje, _, _, _ ->
+                try {
+                    val o = JSONObject(mensaje.data ?: return@addWebMessageListener)
+                    val u = o.getString("u")
+                    val tipo = when (o.optString("t")) {
+                        "hls" -> TIPO_HLS
+                        "dash" -> TIPO_DASH
+                        else -> Detector.tipoDe(u) ?: "video/mp4"
+                    }
+                    registrar(u, o.optString("p").ifBlank { paginaActual }, tipo)
+                } catch (_: Exception) {}
+            }
+            val js = assets.open("detector.js").bufferedReader().use { it.readText() }
+            WebViewCompat.addDocumentStartJavaScript(web, js, setOf("*"))
+        } catch (_: Exception) {}
     }
 
     private fun salirPantallaCompleta() {
@@ -291,9 +329,9 @@ class MainActivity : AppCompatActivity() {
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
 
-    private fun registrar(u: String, pagina: String) {
+    private fun registrar(u: String, pagina: String, tipoForzado: String? = null) {
         val clave = Detector.clave(u)
-        val tipo = Detector.tipoDe(u) ?: return
+        val tipo = tipoForzado ?: Detector.tipoDe(u) ?: return
         val nuevo: Boolean
         synchronized(videos) {
             nuevo = !videos.containsKey(clave)

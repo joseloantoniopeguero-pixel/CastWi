@@ -11,8 +11,8 @@ android {
         applicationId = "com.castwi.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
     }
 
     compileOptions {
@@ -34,4 +34,5 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.mediarouter:mediarouter:1.7.0")
     implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("androidx.webkit:webkit:1.12.1")
 }
