@@ -37,6 +37,16 @@ object Puente {
     private var server: ServerSocket? = null
     private val hilos = Executors.newCachedThreadPool()
     private var ip: String? = null
+    /** Clave secreta de cada transmisión: sin ella el puente no atiende a nadie más de la WiFi. */
+    @Volatile private var clave: String = nuevaClave()
+
+    private fun nuevaClave(): String {
+        val b = ByteArray(16); java.security.SecureRandom().nextBytes(b)
+        return b.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun claveValida(dada: String?): Boolean =
+        dada != null && java.security.MessageDigest.isEqual(dada.toByteArray(), clave.toByteArray())
 
     val activo: Boolean get() = server?.isClosed == false
 
@@ -50,6 +60,7 @@ object Puente {
     fun iniciar(ctx: Context): Boolean {
         ip = ipLocal(ctx) ?: return false
         if (activo) return true
+        clave = nuevaClave()
         return try {
             val s = ServerSocket(PUERTO)
             server = s
@@ -76,7 +87,7 @@ object Puente {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     fun urlPara(original: String, referer: String?): String =
-        "http://$ip:$PUERTO/p?u=${enc(original)}" + (if (!referer.isNullOrBlank()) "&r=${enc(referer)}" else "")
+        "http://$ip:$PUERTO/p?k=$clave&u=${enc(original)}" + (if (!referer.isNullOrBlank()) "&r=${enc(referer)}" else "")
 
     // ------------------------------------------------------------------ HTTP mínimo
 
@@ -128,7 +139,10 @@ object Puente {
                     out.write(h.toString().toByteArray()); out.flush(); return
                 }
                 val q = Uri.parse("http://x$ruta")
+                if (!claveValida(q.getQueryParameter("k"))) { responderError(out, 403, "Acceso denegado"); return }
                 val destino = q.getQueryParameter("u") ?: run { responderError(out, 400, "Falta la URL"); return }
+                val esquema = Uri.parse(destino).scheme?.lowercase()
+                if (esquema != "http" && esquema != "https") { responderError(out, 400, "URL no permitida"); return }
                 val referer = q.getQueryParameter("r")
                 reenviar(destino, referer, cabeceras["range"], metodo == "HEAD", out)
             } catch (_: Exception) {
